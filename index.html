@@ -11,23 +11,24 @@
   .msg{align-self:flex-start;background:#fff;padding:8px 12px;border-radius:10px;max-width:75%;overflow-wrap:anywhere;white-space:pre-wrap}
   .me{align-self:flex-end;background:#dcf8c6}
   form{display:flex;gap:8px;padding:8px}
-  input{min-width:0;padding:12px;border:0;border-radius:20px;font-size:16px}
-  #name{width:80px}
-  #text{flex:1}
-  button{background:#075e54;color:#fff;border:0;border-radius:20px;padding:0 16px}
+  #text{flex:1;min-width:0;padding:12px;border:0;border-radius:20px;font-size:16px}
+  button{background:#075e54;color:#fff;border:0;border-radius:20px;padding:12px 16px}
+  #login{margin:auto}
+  [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header>GoChat</header>
-<div id="messages"></div>
-<form id="form">
-  <input id="name" placeholder="Naam" maxlength="30" required>
+<button id="login">Google se login karo</button>
+<div id="messages" hidden></div>
+<form id="form" hidden>
   <input id="text" placeholder="Message" maxlength="1000" autocomplete="off">
-  <button id="send" disabled>Send</button>
+  <button>Send</button>
 </form>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-  import { initializeAuth, inMemoryPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged }
+    from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
   import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
     from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
@@ -37,15 +38,22 @@
     projectId: "gochat-b15b9",
     appId: "1:1087543839589:web:fe16bc49bd462473cd6f8c"
   });
-  const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+  const auth = getAuth(app);
   const db = getFirestore(app);
   const $ = (id) => document.getElementById(id);
   const showError = (e) => alert("Error: " + e.message);
+  let stop;
 
-  signInAnonymously(auth).then(({ user }) => {
-    $("send").disabled = false;
+  $("login").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(showError);
+
+  onAuthStateChanged(auth, (user) => {
+    const ok = !!user && !user.isAnonymous;
+    $("login").hidden = ok;
+    $("messages").hidden = $("form").hidden = !ok;
+    if (stop) stop();
+    if (!ok) return;
     const q = query(collection(db, "messages"), orderBy("time", "desc"), limit(50));
-    onSnapshot(q, (snap) => {
+    stop = onSnapshot(q, (snap) => {
       $("messages").textContent = "";
       snap.docs.reverse().forEach((d) => {
         const m = d.data();
@@ -56,17 +64,17 @@
       });
       $("messages").scrollTop = $("messages").scrollHeight;
     }, showError);
-  }).catch(showError);
+  });
 
-  $("form").addEventListener("submit", (e) => {
+  $("form").onsubmit = (e) => {
     e.preventDefault();
-    const name = $("name").value.trim();
     const text = $("text").value.trim();
-    if (!name || !text) return;
+    if (!text) return;
     $("text").value = "";
+    const name = (auth.currentUser.displayName || "User").slice(0, 30);
     addDoc(collection(db, "messages"),
       { uid: auth.currentUser.uid, name, text, time: serverTimestamp() }).catch(showError);
-  });
+  };
 </script>
 </body>
 </html>
